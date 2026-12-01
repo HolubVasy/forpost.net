@@ -1,0 +1,28 @@
+# VPS deployment next to the Python original: no host port, joins the existing
+# librechat_default network so the shared nginx reaches it as http://forpost-net:8000.
+# Own container name and volume, so it never collides with `forpost`.
+#   DOCKER_GID=$(getent group docker | cut -d: -f3) docker compose -f docker-compose.prod.yml up -d --build
+services:
+  forpost-net:
+    build:
+      context: .
+      args:
+        DOCKER_GID: ${DOCKER_GID:-999}
+    image: forpost-net:latest
+    container_name: forpost-net
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - forpostnet_home:/home/forpost
+      - ./whitelist.config:/app/whitelist.config:ro
+    networks:
+      - librechat_default
+
+networks:
+  librechat_default:
+    external: true
+
+volumes:
+  forpostnet_home:

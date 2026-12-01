@@ -1,0 +1,20 @@
+# Environment
+.env
+
+# Build output
+bin/
+obj/
+TestResults/
+
+# Runtime data
+logs/
+
+# IDE / OS
+.vs/
+.idea/
+*.user
+.DS_Store
+Thumbs.db
+
+# Agent secrets
+*.env

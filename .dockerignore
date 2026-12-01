@@ -1,0 +1,14 @@
+# Secrets - never bake into the image
+.env
+
+# Build output and runtime data
+**/bin/
+**/obj/
+logs/
+
+# VCS / project meta / tests
+.git/
+.gitignore
+*.md
+tests/
+agent/

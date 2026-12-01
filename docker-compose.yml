@@ -1,0 +1,23 @@
+# Local run. Build with the host's docker group GID so the mounted socket works:
+#   DOCKER_GID=$(getent group docker | cut -d: -f3) docker compose up -d --build
+services:
+  forpost-net:
+    build:
+      context: .
+      args:
+        DOCKER_GID: ${DOCKER_GID:-999}
+    image: forpost-net:latest
+    container_name: forpost-net
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Loopback only: meant to sit behind a reverse proxy.
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - forpostnet_home:/home/forpost
+      - ./whitelist.config:/app/whitelist.config:ro
+
+volumes:
+  forpostnet_home:

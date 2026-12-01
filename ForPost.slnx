@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ForPost/ForPost.csproj" />
+  </Folder>
+  <Folder Name="/agent/">
+    <Project Path="agent/ForPost.HealthAgent/ForPost.HealthAgent.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ForPost.Tests/ForPost.Tests.csproj" />
+  </Folder>
+</Solution>
