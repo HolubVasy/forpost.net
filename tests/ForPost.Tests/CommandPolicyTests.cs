@@ -41,11 +41,19 @@ public sealed class CommandPolicyTests : IDisposable
     [InlineData("ls && curl x")]
     [InlineData("echo `id`")]
     [InlineData("cat > f")]
-    public void Shell_metacharacters_are_rejected_in_restricted_modes(string command)
+    public void Shell_metacharacters_are_rejected_in_restricted_modes(
+        string command
+    )
     {
         var policy = Policy("ls\ncat\necho\n");
-        Assert.Contains("metacharacters", policy.Validate(command, Mode.ReadOnly)!.Message);
-        Assert.Contains("metacharacters", policy.Validate(command, Mode.Whitelist)!.Message);
+        Assert.Contains(
+            "metacharacters",
+            policy.Validate(command, Mode.ReadOnly)!.Message
+        );
+        Assert.Contains(
+            "metacharacters",
+            policy.Validate(command, Mode.Whitelist)!.Message
+        );
     }
 
     [Fact]
@@ -57,11 +65,17 @@ public sealed class CommandPolicyTests : IDisposable
     [InlineData(Mode.Whitelist)]
     [InlineData(Mode.FullAccess)]
     public void Empty_command_is_rejected_in_every_mode(Mode mode) =>
-        Assert.Equal("Empty command", Policy("ls").Validate("   ", mode)!.Message);
+        Assert.Equal(
+            "Empty command",
+            Policy("ls").Validate("   ", mode)!.Message
+        );
 
     [Fact]
     public void Missing_whitelist_fails_closed() =>
-        Assert.Contains("fail closed", Policy().Validate("gh pr list", Mode.Whitelist)!.Message);
+        Assert.Contains(
+            "fail closed",
+            Policy().Validate("gh pr list", Mode.Whitelist)!.Message
+        );
 
     [Fact]
     public void Whitelist_matches_on_a_token_boundary_and_skips_comments()

@@ -14,7 +14,10 @@ public sealed class TempDirs : IDisposable
 {
     public TempDirs()
     {
-        Root = Path.Combine(Path.GetTempPath(), "forpost-tests-" + Guid.NewGuid().ToString("N")[..8]);
+        Root = Path.Combine(
+            Path.GetTempPath(),
+            "forpost-tests-" + Guid.NewGuid().ToString("N")[..8]
+        );
         Workspace = Path.Combine(Root, "workspace");
         Logs = Path.Combine(Root, "logs");
         Directory.CreateDirectory(Workspace);
@@ -27,7 +30,9 @@ public sealed class TempDirs : IDisposable
 
     public string Logs { get; }
 
-    public ForPostSettings Settings(Func<ForPostSettings, ForPostSettings>? tweak = null)
+    public ForPostSettings Settings(
+        Func<ForPostSettings, ForPostSettings>? tweak = null
+    )
     {
         var settings = new ForPostSettings
         {
@@ -45,28 +50,44 @@ public sealed class TempDirs : IDisposable
         {
             Directory.Delete(Root, recursive: true);
         }
-        catch (IOException)
-        {
-        }
+        catch (IOException) { }
     }
 }
 
-/// <summary>Builds the real object graph by hand, without the web host.</summary>
+/// <summary>
+/// Builds the real object graph by hand, without the web host.
+/// </summary>
 public static class Graph
 {
-    public static ForPostService Service(ForPostSettings settings) => Service(settings, out _);
+    public static ForPostService Service(ForPostSettings settings) =>
+        Service(settings, out _);
 
-    public static ForPostService Service(ForPostSettings settings, out JobManager jobs)
+    public static ForPostService Service(
+        ForPostSettings settings, out JobManager jobs)
     {
         var runner = new ProcessRunner();
         var commands = new CommandRunner(settings, runner);
         jobs = new JobManager(settings, commands);
         var audit = new AuditLog(settings);
-        var health = new HealthProbe(settings, commands, jobs, audit, new AppLog(settings));
         return new ForPostService(
-            settings, new CommandPolicy(settings), commands, jobs, new WorkspaceFiles(settings),
-            audit, new LogMaintenance(settings), health, new ContainerInspector(runner));
+            settings,
+            new CommandPolicy(settings),
+            commands,
+            jobs,
+            new WorkspaceFiles(settings),
+            audit,
+            new LogMaintenance(settings),
+            Health(settings, commands, jobs, audit),
+            new ContainerInspector(runner)
+        );
     }
+
+    private static HealthProbe Health(
+        ForPostSettings settings,
+        CommandRunner commands,
+        JobManager jobs,
+        AuditLog audit
+    ) => new(settings, commands, jobs, audit, new AppLog(settings));
 }
 
 /// <summary>A clock the test moves by hand.</summary>
@@ -81,7 +102,11 @@ public sealed class ManualClock(DateTimeOffset start) : TimeProvider
 
 public static class Wait
 {
-    public static async Task<JobStatusView> UntilFinishedAsync(JobManager jobs, string jobId, TimeSpan limit)
+    public static async Task<JobStatusView> UntilFinishedAsync(
+        JobManager jobs,
+        string jobId,
+        TimeSpan limit
+    )
     {
         var deadline = DateTime.UtcNow + limit;
         while (true)

@@ -12,30 +12,49 @@ public static class WorkspacePath
     public static Result<string> Resolve(string workspaceRoot, string requested)
     {
         var root = RealPath(Path.GetFullPath(workspaceRoot));
-        var resolved = RealPath(Path.GetFullPath(Path.Combine(root, requested)));
+        var resolved = RealPath(
+            Path.GetFullPath(Path.Combine(root, requested))
+        );
         return IsInside(resolved, root)
             ? resolved
             : new Error(403, "Path escapes workspace boundary");
     }
 
     internal static bool IsInside(string path, string root) =>
-        path == root || path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        path == root
+        || path.StartsWith(
+            root.TrimEnd(Path.DirectorySeparatorChar)
+                + Path.DirectorySeparatorChar,
+            StringComparison.Ordinal
+        );
 
-    /// <summary>Resolves symlinks component by component; missing tail components stay as they are.</summary>
+    /// <summary>
+    /// Resolves symlinks component by component; missing tail components stay
+    /// as they are.
+    /// </summary>
     internal static string RealPath(string fullPath)
     {
         var root = Path.GetPathRoot(fullPath)!;
         var current = root;
-        foreach (var part in fullPath[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        foreach (
+            var part in fullPath[root.Length..]
+                .Split(
+                    Path.DirectorySeparatorChar,
+                    StringSplitOptions.RemoveEmptyEntries
+                )
+        )
             current = FollowLink(Path.Combine(current, part));
         return current;
     }
 
     private static string FollowLink(string path)
     {
-        FileSystemInfo info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+        FileSystemInfo info = Directory.Exists(path)
+            ? new DirectoryInfo(path)
+            : new FileInfo(path);
         if (info.LinkTarget is null)
             return path;
-        return info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? path;
+        return info.ResolveLinkTarget(returnFinalTarget: true)?.FullName
+            ?? path;
     }
 }

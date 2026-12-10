@@ -6,9 +6,9 @@ using ForPost.Configuration;
 namespace ForPost.Logging;
 
 /// <summary>
-/// commands.jsonl, the audit trail of every executed command and file operation.
-/// Secrets are redacted. The file self-trims: past MAX_LOG_BYTES the oldest
-/// LOG_TRIM_FRACTION of lines is dropped, keeping one recent-heavy file.
+/// commands.jsonl, the audit trail of every executed command and file
+/// operation. Secrets are redacted. The file self-trims: past MAX_LOG_BYTES the
+/// oldest LOG_TRIM_FRACTION of lines is dropped, keeping one recent-heavy file.
 /// </summary>
 public sealed class AuditLog(ForPostSettings settings)
 {
@@ -16,13 +16,31 @@ public sealed class AuditLog(ForPostSettings settings)
 
     public string FilePath => Path.Combine(settings.LogsDir, "commands.jsonl");
 
-    public void Command(string command, Mode mode, int exitCode, string stdout, string stderr) =>
-        Append(new CommandEntry(
-            Now(), "execute_command", mode.ToWire(), Redactor.Redact(command), exitCode,
-            Redactor.Redact(stdout), Redactor.Redact(stderr)));
+    public void Command(
+        string command,
+        Mode mode,
+        int exitCode,
+        string stdout,
+        string stderr
+    ) =>
+        Append(
+            new CommandEntry(
+                Now(),
+                "execute_command",
+                mode.ToWire(),
+                Redactor.Redact(command),
+                exitCode,
+                Redactor.Redact(stdout),
+                Redactor.Redact(stderr)
+            )
+        );
 
-    public void FileOperation(string operation, string path, Mode mode, long? size = null) =>
-        Append(new FileEntry(Now(), operation, mode.ToWire(), path, size));
+    public void FileOperation(
+        string operation,
+        string path,
+        Mode mode,
+        long? size = null
+    ) => Append(new FileEntry(Now(), operation, mode.ToWire(), path, size));
 
     private void Append<T>(T entry)
     {
@@ -30,7 +48,10 @@ public sealed class AuditLog(ForPostSettings settings)
         {
             Directory.CreateDirectory(settings.LogsDir);
             TrimIfOverBudget();
-            File.AppendAllText(FilePath, JsonSerializer.Serialize(entry) + "\n");
+            File.AppendAllText(
+                FilePath,
+                JsonSerializer.Serialize(entry) + "\n"
+            );
         }
     }
 
@@ -53,12 +74,14 @@ public sealed class AuditLog(ForPostSettings settings)
         [property: JsonPropertyName("command")] string Command,
         [property: JsonPropertyName("exit_code")] int ExitCode,
         [property: JsonPropertyName("stdout")] string Stdout,
-        [property: JsonPropertyName("stderr")] string Stderr);
+        [property: JsonPropertyName("stderr")] string Stderr
+    );
 
     private sealed record FileEntry(
         [property: JsonPropertyName("timestamp")] string Timestamp,
         [property: JsonPropertyName("operation")] string Operation,
         [property: JsonPropertyName("mode")] string Mode,
         [property: JsonPropertyName("path")] string Path,
-        [property: JsonPropertyName("size")] long? Size);
+        [property: JsonPropertyName("size")] long? Size
+    );
 }

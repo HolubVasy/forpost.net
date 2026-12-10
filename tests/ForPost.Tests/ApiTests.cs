@@ -17,11 +17,16 @@ public sealed class ApiTests : IDisposable
 
     public ApiTests()
     {
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host => host
-            .UseSetting("API_KEY", Key)
-            .UseSetting("WORKSPACE_ROOT", _dirs.Workspace)
-            .UseSetting("LOGS_DIR", _dirs.Logs)
-            .UseSetting("WHITELIST_PATH", Path.Combine(_dirs.Root, "whitelist.config")));
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(
+            host =>
+                host.UseSetting("API_KEY", Key)
+                    .UseSetting("WORKSPACE_ROOT", _dirs.Workspace)
+                    .UseSetting("LOGS_DIR", _dirs.Logs)
+                    .UseSetting(
+                        "WHITELIST_PATH",
+                        Path.Combine(_dirs.Root, "whitelist.config")
+                    )
+        );
     }
 
     public void Dispose()
@@ -39,25 +44,46 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Health_is_open_and_everything_else_needs_the_key()
+    public async Task Health_is_open_without_a_key()
     {
-        Assert.Equal(HttpStatusCode.OK, (await Client(null).GetAsync("/health")).StatusCode);
-        var missing = await Client(null).PostAsJsonAsync("/execute", new { command = "ls", mode = "read-only" });
-        Assert.Equal(HttpStatusCode.Unauthorized, missing.StatusCode);
-        Assert.Contains("Missing API key", await missing.Content.ReadAsStringAsync());
-        var wrong = await Client("nope").GetAsync("/diagnostics");
-        Assert.Contains("Invalid API key", await wrong.Content.ReadAsStringAsync());
+        var health = await Client(null).GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
     }
 
     [Fact]
-    public async Task Rest_execute_speaks_snake_case_and_reports_denials_as_detail()
+    public async Task Everything_else_needs_the_key()
     {
-        var ok = await Client().PostAsJsonAsync("/execute", new { command = "echo hi", mode = "read-only" });
+        var missing = await Client(null)
+            .PostAsJsonAsync(
+                "/execute",
+                new { command = "ls", mode = "read-only" }
+            );
+        Assert.Equal(HttpStatusCode.Unauthorized, missing.StatusCode);
+        Assert.Contains("Missing API key", await BodyOf(missing));
+        var wrong = await Client("nope").GetAsync("/diagnostics");
+        Assert.Contains("Invalid API key", await BodyOf(wrong));
+    }
+
+    private static Task<string> BodyOf(HttpResponseMessage response) =>
+        response.Content.ReadAsStringAsync();
+
+    [Fact]
+    public async Task Rest_execute_uses_snake_case_and_detail_errors()
+    {
+        var ok = await Client()
+            .PostAsJsonAsync(
+                "/execute",
+                new { command = "echo hi", mode = "read-only" }
+            );
         var body = await ok.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("hi\n", body.GetProperty("stdout").GetString());
         Assert.Equal(0, body.GetProperty("exit_code").GetInt32());
 
-        var denied = await Client().PostAsJsonAsync("/execute", new { command = "rm -rf /", mode = "read-only" });
+        var denied = await Client()
+            .PostAsJsonAsync(
+                "/execute",
+                new { command = "rm -rf /", mode = "read-only" }
+            );
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Contains("\"detail\"", await denied.Content.ReadAsStringAsync());
     }
@@ -65,50 +91,103 @@ public sealed class ApiTests : IDisposable
     [Fact]
     public async Task Mcp_rejects_requests_without_credentials()
     {
-        var response = await Client(null).SendAsync(McpRequest("tools/list", new { }));
+        var response = await Client(null)
+            .SendAsync(McpRequest("tools/list", new { }));
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    private static readonly string[] AllTools =
+    [
+        "execute_command",
+        "write_file_tool",
+        "read_file_tool",
+        "delete_file_tool",
+        "run_async",
+        "job_status",
+        "job_kill",
+        "diagnostics",
+        "container_status",
+        "reset",
+    ];
+
     [Fact]
-    public async Task Mcp_lists_all_ten_tools_with_the_mode_enum()
+    public async Task Mcp_lists_all_ten_tools()
     {
-        var result = await McpAsync("tools/list", new { });
-        var names = result.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToHashSet();
-        Assert.Equal(
-            ["execute_command", "write_file_tool", "read_file_tool", "delete_file_tool", "run_async",
-             "job_status", "job_kill", "diagnostics", "container_status", "reset"],
-            names);
-        var execute = result.GetProperty("tools").EnumerateArray().First(t => t.GetProperty("name").GetString() == "execute_command");
-        var modes = execute.GetProperty("inputSchema").GetProperty("properties").GetProperty("mode").GetProperty("enum");
-        Assert.Equal(["read-only", "whitelist", "full-access"], modes.EnumerateArray().Select(m => m.GetString()));
+        var tools = Tools(await McpAsync("tools/list", new { }));
+        Assert.Equal(AllTools.ToHashSet(), tools.Select(NameOf).ToHashSet());
     }
+
+    [Fact]
+    public async Task Mcp_execute_command_offers_the_mode_enum()
+    {
+        var tools = Tools(await McpAsync("tools/list", new { }));
+        var modes = tools
+            .First(tool => NameOf(tool) == "execute_command")
+            .GetProperty("inputSchema")
+            .GetProperty("properties")
+            .GetProperty("mode")
+            .GetProperty("enum");
+        Assert.Equal(
+            ["read-only", "whitelist", "full-access"],
+            modes.EnumerateArray().Select(m => m.GetString())
+        );
+    }
+
+    private static List<JsonElement> Tools(JsonElement result) =>
+        result.GetProperty("tools").EnumerateArray().ToList();
+
+    private static string? NameOf(JsonElement tool) =>
+        tool.GetProperty("name").GetString();
+
+    private static string? TextOf(JsonElement result) =>
+        result.GetProperty("content")[0].GetProperty("text").GetString();
 
     [Fact]
     public async Task Mcp_tool_errors_carry_the_domain_reason()
     {
-        var result = await McpAsync("tools/call", new
+        var arguments = new
         {
-            name = "write_file_tool",
-            arguments = new { path = "x.txt", content = "x", mode = "read-only" },
-        });
+            path = "x.txt",
+            content = "x",
+            mode = "read-only",
+        };
+        var result = await McpAsync(
+            "tools/call",
+            new { name = "write_file_tool", arguments }
+        );
         Assert.True(result.GetProperty("isError").GetBoolean());
-        Assert.Contains("requires full-access", result.GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.Contains("requires full-access", TextOf(result));
     }
 
     [Fact]
     public async Task Mcp_keeps_null_fields_like_the_original()
     {
-        var result = await McpAsync("tools/call", new { name = "diagnostics", arguments = new { } });
-        var report = JsonDocument.Parse(result.GetProperty("content")[0].GetProperty("text").GetString()!).RootElement;
-        Assert.True(report.GetProperty("recent").TryGetProperty("last_app_issue", out _));
-        Assert.True(report.GetProperty("recent").GetProperty("commands").TryGetProperty("last_failure", out _));
+        var result = await McpAsync(
+            "tools/call",
+            new { name = "diagnostics", arguments = new { } }
+        );
+        var recent = JsonDocument
+            .Parse(TextOf(result)!)
+            .RootElement.GetProperty("recent");
+        Assert.True(recent.TryGetProperty("last_app_issue", out _));
+        Assert.True(
+            recent
+                .GetProperty("commands")
+                .TryGetProperty("last_failure", out _)
+        );
     }
 
     [Fact]
     public async Task Mcp_serves_the_manual_resource()
     {
-        var result = await McpAsync("resources/read", new { uri = "forpost://manual" });
-        Assert.StartsWith("# ForPost", result.GetProperty("contents")[0].GetProperty("text").GetString());
+        var result = await McpAsync(
+            "resources/read",
+            new { uri = "forpost://manual" }
+        );
+        Assert.StartsWith(
+            "# ForPost",
+            result.GetProperty("contents")[0].GetProperty("text").GetString()
+        );
     }
 
     private async Task<JsonElement> McpAsync(string method, object parameters)
@@ -116,18 +195,39 @@ public sealed class ApiTests : IDisposable
         var response = await Client().SendAsync(McpRequest(method, parameters));
         response.EnsureSuccessStatusCode();
         var text = await response.Content.ReadAsStringAsync();
-        var json = text.Split('\n').FirstOrDefault(line => line.StartsWith("data:"))?[5..] ?? text;
+        var json =
+            text.Split('\n')
+                .FirstOrDefault(line => line.StartsWith("data:"))
+                ?[5..]
+            ?? text;
         return JsonDocument.Parse(json).RootElement.GetProperty("result");
     }
 
-    private static HttpRequestMessage McpRequest(string method, object parameters)
+    private static HttpRequestMessage McpRequest(
+        string method,
+        object parameters
+    )
     {
-        var body = JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 1, method, @params = parameters });
         var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            Content = new StringContent(
+                RpcBody(method, parameters),
+                Encoding.UTF8,
+                "application/json"
+            ),
         };
         request.Headers.Add("Accept", "application/json, text/event-stream");
         return request;
     }
+
+    private static string RpcBody(string method, object parameters) =>
+        JsonSerializer.Serialize(
+            new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method,
+                @params = parameters,
+            }
+        );
 }

@@ -5,18 +5,27 @@ using ForPost.Configuration;
 namespace ForPost.Security;
 
 /// <summary>
-/// Optional Google OAuth bearer check for the MCP surface. A token passes only if
-/// Google's tokeninfo accepts it, its audience is our client id (a token minted
-/// for another app cannot be replayed here), and its verified email is on the
-/// allow list (exact address or "@domain"). Positive results are cached briefly,
-/// never beyond the token's own expiry. Never throws: any doubt means null.
+/// Optional Google OAuth bearer check for the MCP surface. A token passes only
+/// if Google's tokeninfo accepts it, its audience is our client id (a token
+/// minted for another app cannot be replayed here), and its verified email is
+/// on the allow list (exact address or "@domain"). Positive results are cached
+/// briefly, never beyond the token's own expiry. Never throws: any doubt means
+/// null.
 /// </summary>
-public sealed class GoogleTokenVerifier(ForPostSettings settings, HttpClient http, TimeProvider clock)
+public sealed class GoogleTokenVerifier(
+    ForPostSettings settings,
+    HttpClient http,
+    TimeProvider clock
+)
 {
-    public const string TokenInfoUrl = "https://oauth2.googleapis.com/tokeninfo";
+    public const string TokenInfoUrl =
+        "https://oauth2.googleapis.com/tokeninfo";
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
-    private readonly ConcurrentDictionary<string, (DateTimeOffset Expiry, string Email)> _cache = new();
+    private readonly ConcurrentDictionary<
+        string,
+        (DateTimeOffset Expiry, string Email)
+    > _cache = new();
 
     public bool Enabled => settings.OAuthEnabled;
 
@@ -40,7 +49,13 @@ public sealed class GoogleTokenVerifier(ForPostSettings settings, HttpClient htt
     {
         if (Read(info, "aud") != settings.OAuthClientId)
             return null;
-        if (!string.Equals(Read(info, "email_verified"), "true", StringComparison.OrdinalIgnoreCase))
+        if (
+            !string.Equals(
+                Read(info, "email_verified"),
+                "true",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
             return null;
         var email = Read(info, "email");
         return email is not null && IsAllowed(email) ? email : null;
@@ -50,7 +65,10 @@ public sealed class GoogleTokenVerifier(ForPostSettings settings, HttpClient htt
     {
         var normalized = email.ToLowerInvariant();
         return settings.OAuthAllowedEmails.Any(rule =>
-            rule.StartsWith('@') ? normalized.EndsWith(rule, StringComparison.Ordinal) : normalized == rule);
+            rule.StartsWith('@')
+                ? normalized.EndsWith(rule, StringComparison.Ordinal)
+                : normalized == rule
+        );
     }
 
     private string? FromCache(string token, DateTimeOffset now)
@@ -67,10 +85,14 @@ public sealed class GoogleTokenVerifier(ForPostSettings settings, HttpClient htt
     {
         try
         {
-            using var response = await http.GetAsync($"{TokenInfoUrl}?access_token={Uri.EscapeDataString(token)}");
+            using var response = await http.GetAsync(
+                $"{TokenInfoUrl}?access_token={Uri.EscapeDataString(token)}"
+            );
             if (!response.IsSuccessStatusCode)
                 return null;
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            using var doc = JsonDocument.Parse(
+                await response.Content.ReadAsStringAsync()
+            );
             return doc.RootElement.Clone();
         }
         catch (Exception)
@@ -79,7 +101,10 @@ public sealed class GoogleTokenVerifier(ForPostSettings settings, HttpClient htt
         }
     }
 
-    private static DateTimeOffset CacheUntil(JsonElement info, DateTimeOffset now)
+    private static DateTimeOffset CacheUntil(
+        JsonElement info,
+        DateTimeOffset now
+    )
     {
         var ceiling = now + CacheTtl;
         if (!long.TryParse(Read(info, "exp"), out var exp) || exp <= 0)
@@ -92,6 +117,8 @@ public sealed class GoogleTokenVerifier(ForPostSettings settings, HttpClient htt
     {
         if (!info.TryGetProperty(name, out var value))
             return null;
-        return value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText();
+        return value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : value.GetRawText();
     }
 }

@@ -7,17 +7,31 @@ namespace ForPost.Commands;
 /// </summary>
 public static class ChildEnvironment
 {
-    private static readonly string[] StrippedKeys = ["API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "GITHUB_WORK_TOKEN"];
+    private static readonly string[] StrippedKeys =
+    [
+        "API_KEY",
+        "GITHUB_TOKEN",
+        "GH_TOKEN",
+        "GITHUB_WORK_TOKEN",
+    ];
 
-    public static void Apply(IDictionary<string, string?> target, TokenScope scope) =>
-        Apply(target, scope, Environment.GetEnvironmentVariable);
+    public static void Apply(
+        IDictionary<string, string?> target,
+        TokenScope scope
+    ) => Apply(target, scope, Environment.GetEnvironmentVariable);
 
-    internal static void Apply(IDictionary<string, string?> target, TokenScope scope, Func<string, string?> source)
+    internal static void Apply(
+        IDictionary<string, string?> target,
+        TokenScope scope,
+        Func<string, string?> source
+    )
     {
         foreach (var key in StrippedKeys)
             target.Remove(key);
 
-        var token = SourceKey(scope) is { } sourceKey ? source(sourceKey) : null;
+        var token = SourceKey(scope) is { } sourceKey
+            ? source(sourceKey)
+            : null;
         if (string.IsNullOrEmpty(token))
             return;
 
@@ -25,10 +39,11 @@ public static class ChildEnvironment
         target["GH_TOKEN"] = token;
     }
 
-    private static string? SourceKey(TokenScope scope) => scope switch
-    {
-        TokenScope.Personal => "GITHUB_TOKEN",
-        TokenScope.Work => "GITHUB_WORK_TOKEN",
-        _ => null,
-    };
+    private static string? SourceKey(TokenScope scope) =>
+        scope switch
+        {
+            TokenScope.Personal => "GITHUB_TOKEN",
+            TokenScope.Work => "GITHUB_WORK_TOKEN",
+            _ => null,
+        };
 }

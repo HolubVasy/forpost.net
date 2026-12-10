@@ -13,13 +13,20 @@ public sealed class JobManagerTests : IDisposable
     public void Dispose() => _dirs.Dispose();
 
     private JobManager Jobs(int maxConcurrent = 5) =>
-        new(_dirs.Settings(s => s with { MaxConcurrentJobs = maxConcurrent }), new CommandRunner(_dirs.Settings(), new ProcessRunner()));
+        new(
+            _dirs.Settings(s => s with { MaxConcurrentJobs = maxConcurrent }),
+            new CommandRunner(_dirs.Settings(), new ProcessRunner())
+        );
 
     [Fact]
     public async Task A_job_runs_to_done_and_its_output_is_readable()
     {
         var jobs = Jobs();
-        var id = jobs.Start("echo one; echo two >&2", TimeSpan.FromSeconds(30), Full).Value!;
+        var id = jobs.Start(
+            "echo one; echo two >&2",
+            TimeSpan.FromSeconds(30),
+            Full
+        ).Value!;
         var status = await Wait.UntilFinishedAsync(jobs, id, Patience);
         Assert.Equal("done", status.Status);
         Assert.Equal(0, status.ExitCode);
@@ -31,10 +38,17 @@ public sealed class JobManagerTests : IDisposable
     public async Task Offset_paginates_the_output()
     {
         var jobs = Jobs();
-        var id = jobs.Start("printf abcdef", TimeSpan.FromSeconds(30), Full).Value!;
+        var id = jobs.Start(
+            "printf abcdef",
+            TimeSpan.FromSeconds(30),
+            Full
+        ).Value!;
         await Wait.UntilFinishedAsync(jobs, id, Patience);
         var tail = jobs.Status(id, 4).Value!;
-        Assert.Equal(("ef", 6L, 6L), (tail.Output, tail.NextOffset, tail.TotalBytes));
+        Assert.Equal(
+            ("ef", 6L, 6L),
+            (tail.Output, tail.NextOffset, tail.TotalBytes)
+        );
     }
 
     [Fact]
@@ -61,7 +75,11 @@ public sealed class JobManagerTests : IDisposable
     public async Task Concurrency_is_capped()
     {
         var jobs = Jobs(maxConcurrent: 1);
-        var first = jobs.Start("sleep 60", TimeSpan.FromSeconds(120), Full).Value!;
+        var first = jobs.Start(
+            "sleep 60",
+            TimeSpan.FromSeconds(120),
+            Full
+        ).Value!;
         var second = jobs.Start("sleep 60", TimeSpan.FromSeconds(120), Full);
         Assert.Equal(503, second.Error!.Code);
         await jobs.KillAsync(first);
@@ -82,6 +100,8 @@ public sealed class JobManagerTests : IDisposable
         jobs.Start("sleep 60", TimeSpan.FromSeconds(120), Full);
         Assert.Equal(1, await jobs.PurgeAsync());
         Assert.Equal(0, jobs.Snapshot().Total);
-        Assert.Empty(Directory.EnumerateFiles(_dirs.Settings().JobsDir, "*.log"));
+        Assert.Empty(
+            Directory.EnumerateFiles(_dirs.Settings().JobsDir, "*.log")
+        );
     }
 }

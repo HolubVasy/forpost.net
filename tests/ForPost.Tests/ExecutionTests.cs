@@ -12,7 +12,10 @@ public sealed class TailBufferTests
         var buffer = new TailBuffer(5);
         buffer.Append(Encoding.UTF8.GetBytes("hello "));
         buffer.Append(Encoding.UTF8.GetBytes("world"));
-        Assert.Equal("[... 6 earlier bytes truncated ...]\nworld", buffer.ToText());
+        Assert.Equal(
+            "[... 6 earlier bytes truncated ...]\nworld",
+            buffer.ToText()
+        );
     }
 
     [Fact]
@@ -37,8 +40,11 @@ public sealed class ChildEnvironmentTests
     {
         var env = new Dictionary<string, string?>
         {
-            ["API_KEY"] = "secret", ["GH_TOKEN"] = "x", ["GITHUB_TOKEN"] = "personal",
-            ["GITHUB_WORK_TOKEN"] = "work", ["PATH"] = "/bin",
+            ["API_KEY"] = "secret",
+            ["GH_TOKEN"] = "x",
+            ["GITHUB_TOKEN"] = "personal",
+            ["GITHUB_WORK_TOKEN"] = "work",
+            ["PATH"] = "/bin",
         };
         ChildEnvironment.Apply(env, scope, key => Host.GetValueOrDefault(key));
         return env;
@@ -77,12 +83,20 @@ public sealed class CommandRunnerTests : IDisposable
     public void Dispose() => _dirs.Dispose();
 
     private CommandRunner Runner(int cap = 100_000) =>
-        new(_dirs.Settings(s => s with { MaxOutputChars = cap }), new ProcessRunner());
+        new(
+            _dirs.Settings(s => s with { MaxOutputChars = cap }),
+            new ProcessRunner()
+        );
 
     [Fact]
     public async Task Captures_stdout_stderr_and_exit_code()
     {
-        var output = await Runner().RunAsync("echo out; echo err >&2; exit 3", TimeSpan.FromSeconds(10), Privilege.For(Mode.FullAccess));
+        var output = await Runner()
+            .RunAsync(
+                "echo out; echo err >&2; exit 3",
+                TimeSpan.FromSeconds(10),
+                Privilege.For(Mode.FullAccess)
+            );
         Assert.Equal("out\n", output.Stdout);
         Assert.Equal("err\n", output.Stderr);
         Assert.Equal(3, output.ExitCode);
@@ -93,7 +107,12 @@ public sealed class CommandRunnerTests : IDisposable
     public async Task Timeout_kills_the_whole_tree_and_returns_minus_one()
     {
         var clock = Stopwatch.StartNew();
-        var output = await Runner().RunAsync("sleep 30 | cat", TimeSpan.FromSeconds(1), Privilege.For(Mode.FullAccess));
+        var output = await Runner()
+            .RunAsync(
+                "sleep 30 | cat",
+                TimeSpan.FromSeconds(1),
+                Privilege.For(Mode.FullAccess)
+            );
         Assert.True(output.TimedOut);
         Assert.Equal(-1, output.ExitCode);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10));
@@ -102,7 +121,12 @@ public sealed class CommandRunnerTests : IDisposable
     [Fact]
     public async Task Output_is_capped_to_the_tail()
     {
-        var output = await Runner(cap: 100).RunAsync("seq 1 10000", TimeSpan.FromSeconds(10), Privilege.For(Mode.FullAccess));
+        var output = await Runner(cap: 100)
+            .RunAsync(
+                "seq 1 10000",
+                TimeSpan.FromSeconds(10),
+                Privilege.For(Mode.FullAccess)
+            );
         Assert.StartsWith("[... ", output.Stdout);
         Assert.EndsWith("10000\n", output.Stdout);
     }
@@ -113,7 +137,12 @@ public sealed class CommandRunnerTests : IDisposable
         Environment.SetEnvironmentVariable("GITHUB_WORK_TOKEN", "work-secret");
         try
         {
-            var output = await Runner().RunAsync("echo ${GITHUB_WORK_TOKEN:-none}", TimeSpan.FromSeconds(10), Privilege.For(Mode.FullAccess));
+            var output = await Runner()
+                .RunAsync(
+                    "echo ${GITHUB_WORK_TOKEN:-none}",
+                    TimeSpan.FromSeconds(10),
+                    Privilege.For(Mode.FullAccess)
+                );
             Assert.Equal("none\n", output.Stdout);
         }
         finally
@@ -134,8 +163,22 @@ public sealed class CommandRunnerTests : IDisposable
     {
         if (!ExecutableLookup.Exists("sudo"))
             return;
-        var runner = new CommandRunner(_dirs.Settings(s => s with { RestrictedCommandUser = "forpost-ro" }), new ProcessRunner());
-        Assert.Equal(["sudo", "-n", "-H", "-u", "forpost-ro", "bash", "-c", "ls"], runner.Argv("ls", Privilege.For(Mode.ReadOnly)));
-        Assert.Equal(["/bin/sh", "-c", "ls"], runner.Argv("ls", Privilege.For(Mode.FullAccess)));
+        var runner = RestrictedRunner();
+        Assert.Equal(
+            ["sudo", "-n", "-H", "-u", "forpost-ro", "bash", "-c", "ls"],
+            runner.Argv("ls", Privilege.For(Mode.ReadOnly))
+        );
+        Assert.Equal(
+            ["/bin/sh", "-c", "ls"],
+            runner.Argv("ls", Privilege.For(Mode.FullAccess))
+        );
+    }
+
+    private CommandRunner RestrictedRunner()
+    {
+        var settings = _dirs.Settings(s =>
+            s with { RestrictedCommandUser = "forpost-ro" }
+        );
+        return new(settings, new ProcessRunner());
     }
 }

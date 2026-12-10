@@ -2,7 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace ForPost.Commands;
 
-/// <summary>Per-call execution mode. Wire names match the Python original.</summary>
+/// <summary>
+/// Per-call execution mode. Wire names match the Python original.
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<Mode>))]
 public enum Mode
 {
@@ -18,10 +20,11 @@ public enum Mode
 
 public static class ModeExtensions
 {
-    public static string ToWire(this Mode mode) => mode switch
-    {
-        Mode.ReadOnly => "read-only",
-        Mode.Whitelist => "whitelist",
-        _ => "full-access",
-    };
+    public static string ToWire(this Mode mode) =>
+        mode switch
+        {
+            Mode.ReadOnly => "read-only",
+            Mode.Whitelist => "whitelist",
+            _ => "full-access",
+        };
 }

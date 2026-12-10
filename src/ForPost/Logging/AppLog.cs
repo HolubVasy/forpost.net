@@ -22,7 +22,10 @@ public sealed class AppLog(ForPostSettings settings)
 
     private void Write(string level, string message)
     {
-        var stamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss,fff", CultureInfo.InvariantCulture);
+        var stamp = DateTime.Now.ToString(
+            "yyyy-MM-dd HH:mm:ss,fff",
+            CultureInfo.InvariantCulture
+        );
         lock (_lock)
         {
             Directory.CreateDirectory(settings.LogsDir);

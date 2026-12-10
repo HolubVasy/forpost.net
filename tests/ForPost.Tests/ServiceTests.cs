@@ -1,3 +1,4 @@
+using ForPost.Application;
 using ForPost.Commands;
 using ForPost.Files;
 
@@ -15,28 +16,58 @@ public sealed class ServiceTests : IDisposable
     public void Writes_and_deletes_require_full_access(Mode mode)
     {
         var service = Graph.Service(_dirs.Settings());
-        Assert.Equal("write_file requires full-access mode", service.Write("x.txt", "x", FileEncoding.Text, mode).Error!.Message);
-        Assert.Equal("delete_file requires full-access mode", service.Delete("x.txt", mode).Error!.Message);
+        Assert.Equal(
+            "write_file requires full-access mode",
+            service.Write("x.txt", "x", FileEncoding.Text, mode).Error!.Message
+        );
+        Assert.Equal(
+            "delete_file requires full-access mode",
+            service.Delete("x.txt", mode).Error!.Message
+        );
     }
 
     [Fact]
-    public async Task The_read_only_kill_switch_blocks_everything_but_reading()
+    public async Task The_read_only_kill_switch_blocks_every_change()
     {
-        var service = Graph.Service(_dirs.Settings(s => s with { ReadOnlyMode = true }));
-        Assert.Equal(403, (await service.RunCommandAsync("echo x", Mode.FullAccess, 10)).Error!.Code);
-        Assert.Equal(403, service.StartJob("echo x", Mode.FullAccess, 10).Error!.Code);
-        Assert.Equal(403, service.Write("x.txt", "x", FileEncoding.Text, Mode.FullAccess).Error!.Code);
+        var service = ReadOnlyService();
+        var run = await service.RunCommandAsync("echo x", Mode.FullAccess, 10);
+        Assert.Equal(403, run.Error!.Code);
+        var job = service.StartJob("echo x", Mode.FullAccess, 10);
+        Assert.Equal(403, job.Error!.Code);
+        var write = service.Write(
+            "x.txt",
+            "x",
+            FileEncoding.Text,
+            Mode.FullAccess
+        );
+        Assert.Equal(403, write.Error!.Code);
         Assert.Equal(403, (await service.ResetAsync("logs")).Error!.Code);
-        Assert.True((await service.ResetAsync("jobs")).IsSuccess);
-        Assert.True((await service.RunCommandAsync("echo x", Mode.ReadOnly, 10)).IsSuccess);
     }
+
+    [Fact]
+    public async Task The_read_only_kill_switch_still_allows_reading()
+    {
+        var service = ReadOnlyService();
+        Assert.True((await service.ResetAsync("jobs")).IsSuccess);
+        var read = await service.RunCommandAsync("echo x", Mode.ReadOnly, 10);
+        Assert.True(read.IsSuccess);
+    }
+
+    private ForPostService ReadOnlyService() =>
+        Graph.Service(_dirs.Settings(s => s with { ReadOnlyMode = true }));
 
     [Fact]
     public async Task Every_command_is_audited_with_secrets_redacted()
     {
         var service = Graph.Service(_dirs.Settings());
-        await service.RunCommandAsync("echo ghp_ABCDEFGHIJKLMNOPQRSTUV", Mode.FullAccess, 10);
-        var audit = File.ReadAllText(Path.Combine(_dirs.Logs, "commands.jsonl"));
+        await service.RunCommandAsync(
+            "echo ghp_ABCDEFGHIJKLMNOPQRSTUV",
+            Mode.FullAccess,
+            10
+        );
+        var audit = File.ReadAllText(
+            Path.Combine(_dirs.Logs, "commands.jsonl")
+        );
         Assert.Contains("\"operation\":\"execute_command\"", audit);
         Assert.Contains("\"mode\":\"full-access\"", audit);
         Assert.Contains("***REDACTED***", audit);
@@ -58,8 +89,12 @@ public sealed class ServiceTests : IDisposable
     [Fact]
     public async Task Timeouts_are_clamped_to_the_server_maximum()
     {
-        var service = Graph.Service(_dirs.Settings(s => s with { MaxTimeoutSeconds = 1 }));
-        var result = (await service.RunCommandAsync("sleep 5", Mode.FullAccess, 9999)).Value!;
+        var service = Graph.Service(
+            _dirs.Settings(s => s with { MaxTimeoutSeconds = 1 })
+        );
+        var result = (
+            await service.RunCommandAsync("sleep 5", Mode.FullAccess, 9999)
+        ).Value!;
         Assert.True(result.TimedOut);
     }
 
