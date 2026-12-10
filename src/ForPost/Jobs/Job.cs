@@ -11,10 +11,14 @@ public enum JobState
 
 public static class JobStateExtensions
 {
-    public static string ToWire(this JobState state) => state.ToString().ToLowerInvariant();
+    public static string ToWire(this JobState state) =>
+        state.ToString().ToLowerInvariant();
 }
 
-/// <summary>A background command. State lives in memory; output lives in its own log file.</summary>
+/// <summary>
+/// A background command. State lives in memory; output lives in its own log
+/// file.
+/// </summary>
 public sealed class Job
 {
     public required string Id { get; init; }

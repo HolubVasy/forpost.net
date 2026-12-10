@@ -4,14 +4,26 @@ using ForPost.Configuration;
 namespace ForPost.Commands;
 
 /// <summary>
-/// Turns a shell command plus a privilege into a process. Restricted commands run
-/// as RESTRICTED_COMMAND_USER through "sudo -n -H -u"; without a configured user
-/// or sudo (local dev) they run in-process. Secrets are scoped per privilege.
+/// Turns a shell command plus a privilege into a process. Restricted commands
+/// run as RESTRICTED_COMMAND_USER through "sudo -n -H -u"; without a configured
+/// user or sudo (local dev) they run in-process. Secrets are scoped per
+/// privilege.
 /// </summary>
-public sealed class CommandRunner(ForPostSettings settings, ProcessRunner runner)
+public sealed class CommandRunner(
+    ForPostSettings settings,
+    ProcessRunner runner
+)
 {
-    public Task<ProcessOutput> RunAsync(string command, TimeSpan? timeout, Privilege privilege) =>
-        runner.RunAsync(BuildStartInfo(command, privilege), timeout, settings.MaxOutputChars);
+    public Task<ProcessOutput> RunAsync(
+        string command,
+        TimeSpan? timeout,
+        Privilege privilege
+    ) =>
+        runner.RunAsync(
+            BuildStartInfo(command, privilege),
+            timeout,
+            settings.MaxOutputChars
+        );
 
     public ProcessStartInfo BuildStartInfo(string command, Privilege privilege)
     {
@@ -25,7 +37,17 @@ public sealed class CommandRunner(ForPostSettings settings, ProcessRunner runner
 
     internal IReadOnlyList<string> Argv(string command, Privilege privilege) =>
         privilege.Restricted && CanDropPrivileges()
-            ? ["sudo", "-n", "-H", "-u", settings.RestrictedCommandUser, "bash", "-c", command]
+            ?
+            [
+                "sudo",
+                "-n",
+                "-H",
+                "-u",
+                settings.RestrictedCommandUser,
+                "bash",
+                "-c",
+                command,
+            ]
             : ["/bin/sh", "-c", command];
 
     private bool CanDropPrivileges() =>

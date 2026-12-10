@@ -17,7 +17,8 @@ public sealed class HealthProbe(
     CommandRunner commands,
     JobManager jobs,
     AuditLog audit,
-    AppLog appLog)
+    AppLog appLog
+)
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
 
@@ -30,12 +31,7 @@ public sealed class HealthProbe(
 
     public async Task<DiagnosticsReport> SnapshotAsync()
     {
-        var checks = new Dictionary<string, CheckResult>
-        {
-            ["docker"] = await DockerCheckAsync(),
-            ["workspace"] = WritableCheck(settings.WorkspaceRoot),
-            ["logs"] = WritableCheck(settings.LogsDir),
-        };
+        var checks = await ChecksAsync();
         var snapshot = jobs.Snapshot();
         return new DiagnosticsReport(
             checks.Values.All(check => check.Ok) && snapshot.Zombies == 0,
@@ -43,17 +39,41 @@ public sealed class HealthProbe(
             checks,
             new MemoryView(ProcessRssMb(), MemInfo.Read()),
             snapshot,
-            new RecentView(LogScan.ScanCommands(audit.FilePath), LogScan.LastAppIssue(appLog.FilePath)),
+            Recent(),
             await VersionsAsync(),
-            FileSize(audit.FilePath));
+            FileSize(audit.FilePath)
+        );
     }
+
+    private async Task<Dictionary<string, CheckResult>> ChecksAsync() =>
+        new()
+        {
+            ["docker"] = await DockerCheckAsync(),
+            ["workspace"] = WritableCheck(settings.WorkspaceRoot),
+            ["logs"] = WritableCheck(settings.LogsDir),
+        };
+
+    private RecentView Recent() =>
+        new(
+            LogScan.ScanCommands(audit.FilePath),
+            LogScan.LastAppIssue(appLog.FilePath)
+        );
 
     private async Task<CheckResult> DockerCheckAsync()
     {
-        var result = await commands.RunAsync("docker version", ProbeTimeout, Privilege.Internal);
-        var detail = (result.Stdout.Length > 0 ? result.Stdout : result.Stderr).Trim();
+        var result = await commands.RunAsync(
+            "docker version",
+            ProbeTimeout,
+            Privilege.Internal
+        );
+        var detail = (
+            result.Stdout.Length > 0 ? result.Stdout : result.Stderr
+        ).Trim();
         var firstLine = detail.Split('\n')[0];
-        return new CheckResult(result.ExitCode == 0, Detail: firstLine[..Math.Min(firstLine.Length, 200)]);
+        return new CheckResult(
+            result.ExitCode == 0,
+            Detail: firstLine[..Math.Min(firstLine.Length, 200)]
+        );
     }
 
     private async Task<IReadOnlyDictionary<string, string?>> VersionsAsync()
@@ -67,9 +87,15 @@ public sealed class HealthProbe(
 
     private async Task<string?> FirstLineAsync(string command)
     {
-        var result = await commands.RunAsync(command, ProbeTimeout, Privilege.Internal);
+        var result = await commands.RunAsync(
+            command,
+            ProbeTimeout,
+            Privilege.Internal
+        );
         var output = result.Stdout.Trim();
-        return result.ExitCode == 0 && output.Length > 0 ? output.Split('\n')[0] : null;
+        return result.ExitCode == 0 && output.Length > 0
+            ? output.Split('\n')[0]
+            : null;
     }
 
     internal static CheckResult WritableCheck(string path)
@@ -82,15 +108,19 @@ public sealed class HealthProbe(
             File.Delete(probe);
             return new CheckResult(true, Path: path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+            when (ex is IOException or UnauthorizedAccessException)
         {
             return new CheckResult(false, Path: path, Detail: ex.Message);
         }
     }
 
-    private static TimeSpan Uptime() => DateTime.Now - Process.GetCurrentProcess().StartTime;
+    private static TimeSpan Uptime() =>
+        DateTime.Now - Process.GetCurrentProcess().StartTime;
 
-    private static double ProcessRssMb() => Math.Round(Environment.WorkingSet / 1024.0 / 1024.0, 1);
+    private static double ProcessRssMb() =>
+        Math.Round(Environment.WorkingSet / 1024.0 / 1024.0, 1);
 
-    private static long FileSize(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
+    private static long FileSize(string path) =>
+        File.Exists(path) ? new FileInfo(path).Length : 0;
 }

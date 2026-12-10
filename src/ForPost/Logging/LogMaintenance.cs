@@ -2,7 +2,10 @@ using ForPost.Configuration;
 
 namespace ForPost.Logging;
 
-/// <summary>Truncates the command and app logs and removes rotated backups (reset scope "logs").</summary>
+/// <summary>
+/// Truncates the command and app logs and removes rotated backups (reset scope
+/// "logs").
+/// </summary>
 public sealed class LogMaintenance(ForPostSettings settings)
 {
     private static readonly string[] LogNames = ["commands.jsonl", "app.log"];
@@ -23,7 +26,11 @@ public sealed class LogMaintenance(ForPostSettings settings)
 
     private IEnumerable<string> RemoveBackups(string name)
     {
-        foreach (var backup in Directory.EnumerateFiles(settings.LogsDir, name + ".*").ToList())
+        foreach (
+            var backup in Directory
+                .EnumerateFiles(settings.LogsDir, name + ".*")
+                .ToList()
+        )
         {
             if (TryDelete(backup))
                 yield return Path.GetFileName(backup);

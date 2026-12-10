@@ -13,14 +13,23 @@ using ForPost.Security;
 
 namespace ForPost.Composition;
 
-/// <summary>Wires the layers together. Everything is a singleton: one user, one box, shared state.</summary>
+/// <summary>
+/// Wires the layers together. Everything is a singleton: one user, one box,
+/// shared state.
+/// </summary>
 public static class ServiceRegistration
 {
     private static readonly TimeSpan GoogleTimeout = TimeSpan.FromSeconds(5);
 
-    public static IServiceCollection AddForPost(this IServiceCollection services)
+    public static IServiceCollection AddForPost(
+        this IServiceCollection services
+    )
     {
-        services.AddSingleton(sp => ForPostSettings.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton(sp =>
+            ForPostSettings.FromConfiguration(
+                sp.GetRequiredService<IConfiguration>()
+            )
+        );
         services.AddSingleton(TimeProvider.System);
         AddDomain(services);
         AddSecurity(services);
@@ -61,16 +70,24 @@ public static class ServiceRegistration
         services.AddSingleton(sp => new GoogleTokenVerifier(
             sp.GetRequiredService<ForPostSettings>(),
             new HttpClient { Timeout = GoogleTimeout },
-            sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<TimeProvider>()
+        ));
     }
 
     private static void AddTransports(IServiceCollection services)
     {
         services.ConfigureHttpJsonOptions(options =>
-            options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
-        services.AddMcpServer(options =>
+            options.SerializerOptions.PropertyNamingPolicy =
+                JsonNamingPolicy.SnakeCaseLower
+        );
+        services
+            .AddMcpServer(options =>
             {
-                options.ServerInfo = new() { Name = "ForPost", Version = "1.0.0" };
+                options.ServerInfo = new()
+                {
+                    Name = "ForPost",
+                    Version = "1.0.0",
+                };
                 options.ServerInstructions = ForPostManual.Instructions;
             })
             .WithHttpTransport(options => options.Stateless = true)
@@ -78,7 +95,10 @@ public static class ServiceRegistration
             .WithResources<ForPostResources>();
     }
 
-    private static void RegisterLifecycle(WebApplication app, ForPostSettings settings)
+    private static void RegisterLifecycle(
+        WebApplication app,
+        ForPostSettings settings
+    )
     {
         var log = app.Services.GetRequiredService<AppLog>();
         var jobs = app.Services.GetRequiredService<JobManager>();

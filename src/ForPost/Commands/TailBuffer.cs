@@ -31,7 +31,9 @@ public sealed class TailBuffer(int capacity)
         lock (_lock)
         {
             var body = Encoding.UTF8.GetString(Concat());
-            return _discarded > 0 ? $"[... {_discarded} earlier bytes truncated ...]\n{body}" : body;
+            return _discarded > 0
+                ? $"[... {_discarded} earlier bytes truncated ...]\n{body}"
+                : body;
         }
     }
 

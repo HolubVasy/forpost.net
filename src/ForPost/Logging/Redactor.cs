@@ -2,7 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace ForPost.Logging;
 
-/// <summary>Masks well-known secret token shapes before they reach a log or a report.</summary>
+/// <summary>
+/// Masks well-known secret token shapes before they reach a log or a report.
+/// </summary>
 public static class Redactor
 {
     private const string Mask = "***REDACTED***";

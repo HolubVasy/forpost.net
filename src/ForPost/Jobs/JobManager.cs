@@ -7,8 +7,8 @@ using ForPost.Configuration;
 namespace ForPost.Jobs;
 
 /// <summary>
-/// Background jobs, minimal by design: hand the command to the shell, do not let
-/// it hang, be able to kill it, and do not let jobs pile up. Concurrency is
+/// Background jobs, minimal by design: hand the command to the shell, do not
+/// let it hang, be able to kill it, and do not let jobs pile up. Concurrency is
 /// capped, finished jobs and their logs are reaped after a retention window,
 /// per-job disk is capped, Shutdown kills everything still running.
 /// </summary>
@@ -20,7 +20,11 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
     private readonly Dictionary<string, Process> _processes = new();
     private readonly Lock _lock = new();
 
-    public Result<string> Start(string command, TimeSpan timeout, Privilege privilege)
+    public Result<string> Start(
+        string command,
+        TimeSpan timeout,
+        Privilege privilege
+    )
     {
         if (CheckCapacity() is { } full)
             return full;
@@ -43,11 +47,31 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
             return NoSuchJob(jobId);
 
         var start = Math.Max(0, offset);
-        var (chunk, total) = JobLog.ReadSlice(job.LogPath, start, settings.MaxOutputChars);
-        return new JobStatusView(
-            jobId, job.Status.ToWire(), job.Status == JobState.Running, job.ExitCode,
-            Encoding.UTF8.GetString(chunk), start, start + chunk.Length, total, job.Truncated);
+        var (chunk, total) = JobLog.ReadSlice(
+            job.LogPath,
+            start,
+            settings.MaxOutputChars
+        );
+        return StatusView(job, start, chunk, total);
     }
+
+    private static JobStatusView StatusView(
+        Job job,
+        long start,
+        byte[] chunk,
+        long total
+    ) =>
+        new(
+            job.Id,
+            job.Status.ToWire(),
+            job.Status == JobState.Running,
+            job.ExitCode,
+            Encoding.UTF8.GetString(chunk),
+            start,
+            start + chunk.Length,
+            total,
+            job.Truncated
+        );
 
     public async Task<Result<JobKillView>> KillAsync(string jobId)
     {
@@ -73,11 +97,16 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
     {
         lock (_lock)
         {
-            var byStatus = _jobs.Values
-                .GroupBy(job => job.Status.ToWire())
+            var byStatus = _jobs
+                .Values.GroupBy(job => job.Status.ToWire())
                 .ToDictionary(group => group.Key, group => group.Count());
             var zombies = _jobs.Count(pair => IsZombie(pair.Value));
-            return new JobsSnapshot(_jobs.Count, byStatus.GetValueOrDefault("running"), byStatus, zombies);
+            return new JobsSnapshot(
+                _jobs.Count,
+                byStatus.GetValueOrDefault("running"),
+                byStatus,
+                zombies
+            );
         }
     }
 
@@ -88,14 +117,20 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
         lock (_lock)
         {
             processes = _processes.Values.ToList();
-            foreach (var job in _jobs.Values.Where(job => job.Status == JobState.Running))
+            foreach (
+                var job in _jobs.Values.Where(job =>
+                    job.Status == JobState.Running
+                )
+            )
                 job.MarkKilled();
         }
         foreach (var process in processes.Where(IsAlive))
             ProcessKiller.Kill(process);
     }
 
-    /// <summary>Kills all jobs and wipes state plus every log file, orphans included.</summary>
+    /// <summary>
+    /// Kills all jobs and wipes state plus every log file, orphans included.
+    /// </summary>
     public async Task<int> PurgeAsync()
     {
         List<Process> processes;
@@ -118,9 +153,15 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
         lock (_lock)
         {
             Reap(DateTimeOffset.UtcNow);
-            var running = _jobs.Values.Count(job => job.Status == JobState.Running);
+            var running = _jobs.Values.Count(job =>
+                job.Status == JobState.Running
+            );
             return running >= settings.MaxConcurrentJobs
-                ? new Error(503, $"too many concurrent jobs (max {settings.MaxConcurrentJobs})")
+                ? new Error(
+                    503,
+                    "too many concurrent jobs "
+                        + $"(max {settings.MaxConcurrentJobs})"
+                )
                 : null;
         }
     }
@@ -129,30 +170,37 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
     {
         Directory.CreateDirectory(settings.JobsDir);
         var id = Guid.NewGuid().ToString("N")[..16];
-        return new Job { Id = id, Command = command, LogPath = Path.Combine(settings.JobsDir, $"{id}.log") };
+        return new Job
+        {
+            Id = id,
+            Command = command,
+            LogPath = Path.Combine(settings.JobsDir, $"{id}.log"),
+        };
     }
 
     private Process Launch(string command, Privilege privilege)
     {
         var startInfo = commands.BuildStartInfo(command, privilege);
         ProcessRunner.PrepareRedirects(startInfo);
-        var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start job");
+        var process =
+            Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Could not start job");
         process.StandardInput.Close();
         return process;
     }
 
-    private async Task SuperviseAsync(Job job, Process process, JobLog log, TimeSpan timeout)
+    private async Task SuperviseAsync(
+        Job job,
+        Process process,
+        JobLog log,
+        TimeSpan timeout
+    )
     {
-        var pumps = Task.WhenAll(
-            ProcessRunner.PumpAsync(process.StandardOutput.BaseStream, log.Write),
-            ProcessRunner.PumpAsync(process.StandardError.BaseStream, log.Write));
+        var pumps = StartPumps(process, log);
         try
         {
-            await WatchAsync(job, process, log, DateTimeOffset.UtcNow + timeout);
-        }
-        catch (Exception)
-        {
-            job.Finish(JobState.Error, null);
+            var deadline = DateTimeOffset.UtcNow + timeout;
+            await WatchOrFailAsync(job, process, log, deadline);
         }
         finally
         {
@@ -161,33 +209,79 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
         }
     }
 
-    private async Task WatchAsync(Job job, Process process, JobLog log, DateTimeOffset deadline)
+    /// <summary>Any crash of the watcher marks the job as an error.</summary>
+    private async Task WatchOrFailAsync(
+        Job job,
+        Process process,
+        JobLog log,
+        DateTimeOffset deadline
+    )
+    {
+        try
+        {
+            await WatchAsync(job, process, log, deadline);
+        }
+        catch (Exception)
+        {
+            job.Finish(JobState.Error, null);
+        }
+    }
+
+    private static Task StartPumps(Process process, JobLog log) =>
+        Task.WhenAll(
+            Pump(process.StandardOutput, log),
+            Pump(process.StandardError, log)
+        );
+
+    private static Task Pump(StreamReader reader, JobLog log) =>
+        ProcessRunner.PumpAsync(reader.BaseStream, log.Write);
+
+    private async Task WatchAsync(
+        Job job,
+        Process process,
+        JobLog log,
+        DateTimeOffset deadline
+    )
     {
         while (!await ExitedWithinAsync(process, PollInterval))
         {
-            if (DateTimeOffset.UtcNow > deadline)
-            {
-                await StopAsync(job, process, JobState.Timeout);
-                return;
-            }
-            if (log.BytesWritten > settings.MaxJobLogBytes)
-            {
+            if (LimitBreached(log, deadline) is not { } state)
+                continue;
+            if (state == JobState.Killed)
                 job.Truncated = true;
-                await StopAsync(job, process, JobState.Killed);
-                return;
-            }
+            await StopAsync(job, process, state);
+            return;
         }
         if (job.Status == JobState.Running)
             job.Finish(JobState.Done, process.ExitCode);
     }
 
-    private static async Task StopAsync(Job job, Process process, JobState state)
+    /// <summary>
+    /// Timeout first, then the log size cap; null while in bounds.
+    /// </summary>
+    private JobState? LimitBreached(JobLog log, DateTimeOffset deadline)
+    {
+        if (DateTimeOffset.UtcNow > deadline)
+            return JobState.Timeout;
+        if (log.BytesWritten > settings.MaxJobLogBytes)
+            return JobState.Killed;
+        return null;
+    }
+
+    private static async Task StopAsync(
+        Job job,
+        Process process,
+        JobState state
+    )
     {
         await ProcessKiller.KillTreeAsync(process);
         job.Finish(state, -1);
     }
 
-    private static async Task<bool> ExitedWithinAsync(Process process, TimeSpan wait)
+    private static async Task<bool> ExitedWithinAsync(
+        Process process,
+        TimeSpan wait
+    )
     {
         using var cts = new CancellationTokenSource(wait);
         try
@@ -201,12 +295,17 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
         }
     }
 
-    /// <summary>Drops finished jobs and their logs older than the retention window. Caller holds the lock.</summary>
+    /// <summary>
+    /// Drops finished jobs and their logs older than the retention window.
+    /// Caller holds the lock.
+    /// </summary>
     private void Reap(DateTimeOffset now)
     {
         var retention = TimeSpan.FromSeconds(settings.JobRetentionSeconds);
-        var stale = _jobs.Values
-            .Where(job => job.FinishedAt is { } finished && now - finished > retention)
+        var stale = _jobs
+            .Values.Where(job =>
+                job.FinishedAt is { } finished && now - finished > retention
+            )
             .ToList();
         foreach (var job in stale)
         {
@@ -231,7 +330,9 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
     {
         if (!Directory.Exists(settings.JobsDir))
             return;
-        foreach (var file in Directory.EnumerateFiles(settings.JobsDir, "*.log"))
+        foreach (
+            var file in Directory.EnumerateFiles(settings.JobsDir, "*.log")
+        )
             TryDelete(file);
     }
 
@@ -253,13 +354,10 @@ public sealed class JobManager(ForPostSettings settings, CommandRunner commands)
         {
             File.Delete(path);
         }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
-    private static Error NoSuchJob(string jobId) => new(404, $"No such job: {jobId}");
+    private static Error NoSuchJob(string jobId) =>
+        new(404, $"No such job: {jobId}");
 }

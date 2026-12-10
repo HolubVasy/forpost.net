@@ -12,7 +12,12 @@ internal sealed class JobLog : IDisposable
 
     public JobLog(string path)
     {
-        _stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        _stream = new FileStream(
+            path,
+            FileMode.Create,
+            FileAccess.Write,
+            FileShare.ReadWrite | FileShare.Delete
+        );
     }
 
     public long BytesWritten => Interlocked.Read(ref _written);
@@ -35,12 +40,24 @@ internal sealed class JobLog : IDisposable
             _stream.Dispose();
     }
 
-    /// <summary>Reads up to limit bytes from offset, tolerating a file that is being written.</summary>
-    public static (byte[] Chunk, long Total) ReadSlice(string path, long offset, int limit)
+    /// <summary>
+    /// Reads up to limit bytes from offset, tolerating a file that is being
+    /// written.
+    /// </summary>
+    public static (byte[] Chunk, long Total) ReadSlice(
+        string path,
+        long offset,
+        int limit
+    )
     {
         if (!File.Exists(path))
             return ([], 0);
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var file = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete
+        );
         file.Seek(Math.Max(0, offset), SeekOrigin.Begin);
         var buffer = new byte[limit];
         var read = file.ReadAtLeast(buffer, limit, throwOnEndOfStream: false);

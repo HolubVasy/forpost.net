@@ -2,7 +2,9 @@ using System.Diagnostics;
 
 namespace ForPost.Commands;
 
-/// <summary>Kills a command's whole process tree (shell plus pipeline children).</summary>
+/// <summary>
+/// Kills a command's whole process tree (shell plus pipeline children).
+/// </summary>
 public static class ProcessKiller
 {
     private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(5);
@@ -17,7 +19,8 @@ public static class ProcessKiller
         }
         catch (OperationCanceledException)
         {
-            // a child owned by another user may survive; the caller does not hang on it
+            // a child owned by another user may survive; the caller does not
+            // hang on it
         }
     }
 
