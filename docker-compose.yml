@@ -9,6 +9,8 @@ services:
     image: forpost-net:latest
     container_name: forpost-net
     restart: unless-stopped
+    # tini as PID 1 reaps orphaned children (shell, curl), no zombies.
+    init: true
     env_file:
       - .env
     # Loopback only: meant to sit behind a reverse proxy.
